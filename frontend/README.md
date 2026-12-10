@@ -1,6 +1,6 @@
 # SmartCarInterface UI — Frontend (Expo + Expo Web)
 
-Nowoczesny, ergonomiczny interfejs użytkownika systemu **SmartCarInterface (Opel Corsa B IoT)** w stylistyce **Dark Green Automotive (Deep Forest & Emerald)**, zrealizowany zgodnie ze specyfikacją `docs/Agents.md`.
+Nowoczesny, ergonomiczny interfejs użytkownika systemu **SmartCarInterface (Opel Corsa B IoT)** w stylistyce **Dark Green Automotive (Deep Forest & Emerald)**.
 
 ## Architektura katalogu `src/`
 
