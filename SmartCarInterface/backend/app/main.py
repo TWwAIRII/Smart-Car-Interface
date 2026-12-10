@@ -1,9 +1,9 @@
 import os
 import time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import StreamingResponse
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
 
 from app.core.database import Base, engine, SessionLocal
@@ -111,10 +111,87 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Udostępnienie nagrań MP4 symulujących kamery pokładowe
-media_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "media"))
-os.makedirs(media_dir, exist_ok=True)
-app.mount("/media", StaticFiles(directory=media_dir), name="media")
+# Udostępnienie nagrań wideo (MP4 H.264 + WebM VP9) z pełną obsługą HTTP Range (206 Partial Content)
+default_media_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "media"))
+sim_media_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "Simulation", "media"))
+
+
+def _resolve_media_file(filename: str) -> str:
+    safe_name = os.path.basename(filename)
+    if safe_name != filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="Nieprawidłowa nazwa pliku mediów.")
+    for directory in (default_media_dir, sim_media_dir):
+        candidate = os.path.join(directory, safe_name)
+        if os.path.isfile(candidate):
+            return candidate
+    raise HTTPException(status_code=404, detail=f"Plik mediów '{safe_name}' nie istnieje.")
+
+
+@app.api_route("/media/{filename}", methods=["GET", "HEAD"], tags=["Kamery Pokładowe"])
+def stream_camera_media(filename: str, request: Request):
+    """Strumieniuje pliki wideo kamer z obsługą nagłówka Range (206 Partial Content) wymaganą przez HTML5 <video>."""
+    file_path = _resolve_media_file(filename)
+    file_size = os.path.getsize(file_path)
+    ext = os.path.splitext(file_path)[1].lower()
+    content_type = "video/webm" if ext == ".webm" else "video/mp4"
+
+    range_header = request.headers.get("range")
+    start = 0
+    end = file_size - 1
+    status_code = 200
+
+    if range_header and range_header.strip().lower().startswith("bytes="):
+        range_spec = range_header.strip().split("=", 1)[1].split(",", 1)[0].strip()
+        start_str, _, end_str = range_spec.partition("-")
+        try:
+            if start_str:
+                start = int(start_str)
+            if end_str:
+                end = int(end_str)
+            elif not start_str and end_str:
+                suffix_len = int(end_str)
+                start = max(0, file_size - suffix_len)
+                end = file_size - 1
+        except ValueError:
+            start, end = 0, file_size - 1
+
+        if start >= file_size or start < 0 or end < start:
+            return Response(
+                status_code=416,
+                headers={"Content-Range": f"bytes */{file_size}", "Accept-Ranges": "bytes"},
+            )
+        end = min(end, file_size - 1)
+        status_code = 206
+
+    chunk_length = (end - start) + 1
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(chunk_length),
+        "Cache-Control": "no-cache",
+    }
+    if status_code == 206:
+        headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
+
+    if request.method == "HEAD":
+        return Response(status_code=status_code, media_type=content_type, headers=headers)
+
+    def iter_file_range(path: str, offset: int, length: int):
+        with open(path, "rb") as f:
+            f.seek(offset)
+            remaining = length
+            while remaining > 0:
+                data = f.read(min(65536, remaining))
+                if not data:
+                    break
+                remaining -= len(data)
+                yield data
+
+    return StreamingResponse(
+        iter_file_range(file_path, start, chunk_length),
+        status_code=status_code,
+        media_type=content_type,
+        headers=headers,
+    )
 
 
 @app.middleware("http")
