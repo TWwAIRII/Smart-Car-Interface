@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "SmartCarInterface",
+    "slug": "smartcarinterface-ui",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#07110D",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#07110D",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "name": "SmartCarInterface — Opel Corsa B IoT",
+      "backgroundColor": "#07110D",
+      "themeColor": "#10B981"
+    }
+  }
+}
